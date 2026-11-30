@@ -625,6 +625,7 @@ Address         Age (sec)  Hardware Addr   Interface
 - Проверяем работу Symmetric IRB:
 ![alt-text](https://github.com/Gord-Gord/dc-network-design/blob/main/hometasks/dc-ht-6/IRB_leaves_are_pinging_leaves1.png)
 ![alt-text](https://github.com/Gord-Gord/dc-network-design/blob/main/hometasks/dc-ht-6/leaves_are_pinging_leaves2.png)
+Хосты обмениваются трафиком с хостами в других коммутаторах и в других VLAN.
 
 Выводы:
 1. Настроены VLAN и VNI, к которым подключены клиенты.
@@ -633,8 +634,8 @@ Address         Age (sec)  Hardware Addr   Interface
 
 #### Листинги
 
-[Spine1.cfg](./Spine1.cfg)  
-[Spine2.cfg](./Spine2.cfg)  
-[Leaf1.cfg](./Leaf1.cfg)  
-[Leaf2.cfg](./Leaf2.cfg)  
-[Leaf3.cfg](./Leaf3.cfg)
+[Spine-1.cfg](./Spine-1.cfg)  
+[Spine2-.cfg](./Spine-2.cfg)  
+[Leaf-1.cfg](./Leaf-1.cfg)  
+[Leaf-2.cfg](./Leaf-2.cfg)  
+[Leaf-3.cfg](./Leaf-3.cfg)
