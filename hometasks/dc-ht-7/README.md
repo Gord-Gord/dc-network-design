@@ -568,6 +568,7 @@ AS Path Attributes: Or-ID - Originator ID, C-LST - Cluster List, LL Nexthop - Li
                                  fd12:dc1:1:2::6       -       100     0       64520 64524 i
 ```
     - Leaf4:
+
 ```
 Leaf4#show bgp evpn route-type ethernet-segment
 BGP routing table information for VRF default
@@ -586,7 +587,7 @@ AS Path Attributes: Or-ID - Originator ID, C-LST - Cluster List, LL Nexthop - Li
                                  -                     -       -       0       i
 ```
   - маршруты type-1. Одинаковые маршруты от обоих коммутаторов с одним и тем же ethernet-segment id, причём у них уникальные RD:
-    -Leaf3:
+    - Leaf3:
 ```
 Leaf3#show bgp evpn route-type auto-discovery
 BGP routing table information for VRF default
