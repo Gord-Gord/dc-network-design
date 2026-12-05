@@ -113,6 +113,7 @@ router bgp 64520
    timers bgp 3 9
    maximum-paths 2 ecmp 2
    neighbor UNDERLAY peer group
+   neighbor UNDERLAY bfd
    redistribute connected route-map rm-connected
    neighbor interface Et1-2 peer-group UNDERLAY peer-filter LEAF-AS-NUMBER
    !
@@ -263,7 +264,7 @@ fe80::5200:ff:fed7:ee0b%Et1       64520 Established   IPv6 Unicast            Ne
 
 На каждом Leaf-коммутаторе создаём интерфейс VXLAN и каждому VLAN сопоставляем его VNI.
 Так как, Leaf1 и Leaf2 коммутаторы будут объединены в MC-LAG пару, то они будут выступать в фабрике, как единый VTEP.
-Поэтому мы на интерфейс loopback 1 на обоих коммутаторах прописали одинаковый ipv6-адрес и же будет источником для VXLAN-интерфейса:
+Поэтому мы на интерфейс loopback 1 на обоих коммутаторах прописали одинаковый ipv6-адрес и он же будет источником для VXLAN-интерфейса:
 
 ```
 interface Vxlan1
@@ -275,7 +276,7 @@ interface Vxlan1
    vxlan learn-restrict any
 ```
 
-Leaf3 и Leaf4 коммутаторы будут объединены c помощью технологии Multihoming и нам не требуется, чтобы коммутаторы представлялись единым VTEP. Поэтому на них источником для VXLAN-интерфейса будут традиционно служить loopback 0 интерфейсы с уникальными ipv6-адресами:
+Leaf3 и Leaf4 коммутаторы будут объединены c помощью технологии Multihoming и нам не требуется, чтобы коммутаторы представлялись единым VTEP. Поэтому на них источником для VXLAN-интерфейса будут традиционно служить интерфейсы loopback 0 с уникальными ipv6-адресами:
 
 ```
 interface Vxlan1
@@ -431,7 +432,8 @@ interface Ethernet3
 - Интерфейс Management 1 помещаем в VRF MGMT и назначаем IP-адрес. Он будет резервировать peer-link
 - Прописываем IP-адрес на VLAN-интерфейс 4094.
 - Активируем ipv4-маршрутизацию в VRF MGMT.
-- Ну и наконец настраиваем сам MC-LAG, указывая VLAN4094 и IP-адреса партнёра в том же VLAN, так и IP-адрес партнёра в VRF MGMT.
+- Ну и наконец настраиваем сам MC-LAG, указывая VLAN4094, IP-адрес партнёра в том же VLAN и IP-адрес партнёра в VRF MGMT.
+
 ```
 vlan 4094
    name MLAG
@@ -487,7 +489,7 @@ mlag configuration
 
 ### 10. Проверка результатов работы
 
-- В начале смотрим разаботал ли у нас MLAG на коммутаторах Leaf1 и Leaf2 (статусы должны быть active и connected):
+- В начале смотрим заработал ли у нас MLAG на коммутаторах Leaf1 и Leaf2 (статусы должны быть active, connected и UP):
   - Leaf1:
 ```
 Leaf1#show mlag
@@ -518,7 +520,7 @@ Active-full                        :                   1
 ```
   - Leaf2:
 ```
-  Leaf2#show mlag
+Leaf2#show mlag
 MLAG Configuration:
 domain-id                          :           LEAVES1-2
 local-interface                    :            Vlan4094
@@ -545,7 +547,7 @@ Active-partial                     :                   0
 Active-full                        :                   1
 ```
 
-- Смотрим работает ли у нас Multihoming:
+- Смотрим работает ли у нас Multihoming на коммутаторах Leaf3 и Leaf4:
   - маршруты type-4. Оба коммутатора должны транслировать один и тот же ethernet-segment. Для одного ESI — два маршрута Type‑4 от Leaf, с которым установлено соседство:
     - Leaf3:
 ```
@@ -653,323 +655,32 @@ AS Path Attributes: Or-ID - Originator ID, C-LST - Cluster List, LL Nexthop - Li
 
 - Проверяем наличие связности при отказе линка между Host2 и Leaf3 (Multihoming):
 
-![alt-текст](https://github.com/Gord-Gord/dc-network-design/blob/main/hometasks/dc-ht-7/images/L2_H2_Link_down.png)
+![alt-текст](https://github.com/Gord-Gord/dc-network-design/blob/main/hometasks/dc-ht-7/images/L3_H2_Link_down.png)
 
-![alt-текст](https://github.com/Gord-Gord/dc-network-design/blob/main/hometasks/dc-ht-7/images/hosts_are_pinging_hosts_wo_Eth1.png)
+![alt-текст](https://github.com/Gord-Gord/dc-network-design/blob/main/hometasks/dc-ht-7/images/hosts_are_pinging_hosts_wo_H2_Eth1.png)
 
 - Проверяем наличие связности при отказе линка между Host1 и Leaf1 (MLAG):
-- 
 
+![alt-текст](https://github.com/Gord-Gord/dc-network-design/blob/main/hometasks/dc-ht-7/images/L1_H1_Link_down.png)
 
-- Смотрим маршруты каких типов мы получили по EVPN на Leaf-коммутаторах:
-```
-Leaf-1#show bgp evpn
-BGP routing table information for VRF default
-Router identifier 10.1.1.3, local AS number 64521
-Route status codes: * - valid, > - active, S - Stale, E - ECMP head, e - ECMP
-                    c - Contributing to ECMP, % - Pending BGP convergence
-Origin codes: i - IGP, e - EGP, ? - incomplete
-AS Path Attributes: Or-ID - Originator ID, C-LST - Cluster List, LL Nexthop - Link Local Nexthop
-
-          Network                Next Hop              Metric  LocPref Weight  Path
- * >      RD: 10.1.1.3:10 mac-ip 0050.7966.6806
-                                 -                     -       -       0       i
- * >Ec    RD: 10.1.1.4:10 mac-ip 0050.7966.6807
-                                 fd12:dc1:1:2::4       -       100     0       64520 64522 i
- *  ec    RD: 10.1.1.4:10 mac-ip 0050.7966.6807
-                                 fd12:dc1:1:2::4       -       100     0       64520 64522 i
- * >Ec    RD: 10.1.1.4:20 mac-ip 0050.7966.6808
-                                 fd12:dc1:1:2::4       -       100     0       64520 64522 i
- *  ec    RD: 10.1.1.4:20 mac-ip 0050.7966.6808
-                                 fd12:dc1:1:2::4       -       100     0       64520 64522 i
- * >Ec    RD: 10.1.1.5:20 mac-ip 0050.7966.6809
-                                 fd12:dc1:1:2::5       -       100     0       64520 64523 i
- *  ec    RD: 10.1.1.5:20 mac-ip 0050.7966.6809
-                                 fd12:dc1:1:2::5       -       100     0       64520 64523 i
- * >      RD: 10.1.1.3:10 imet fd12:dc1:1:2::3
-                                 -                     -       -       0       i
- * >      RD: 10.1.1.3:20 imet fd12:dc1:1:2::3
-                                 -                     -       -       0       i
- * >Ec    RD: 10.1.1.4:10 imet fd12:dc1:1:2::4
-                                 fd12:dc1:1:2::4       -       100     0       64520 64522 i
- *  ec    RD: 10.1.1.4:10 imet fd12:dc1:1:2::4
-                                 fd12:dc1:1:2::4       -       100     0       64520 64522 i
- * >Ec    RD: 10.1.1.4:20 imet fd12:dc1:1:2::4
-                                 fd12:dc1:1:2::4       -       100     0       64520 64522 i
- *  ec    RD: 10.1.1.4:20 imet fd12:dc1:1:2::4
-                                 fd12:dc1:1:2::4       -       100     0       64520 64522 i
- * >Ec    RD: 10.1.1.5:10 imet fd12:dc1:1:2::5
-                                 fd12:dc1:1:2::5       -       100     0       64520 64523 i
- *  ec    RD: 10.1.1.5:10 imet fd12:dc1:1:2::5
-                                 fd12:dc1:1:2::5       -       100     0       64520 64523 i
- * >Ec    RD: 10.1.1.5:20 imet fd12:dc1:1:2::5
-                                 fd12:dc1:1:2::5       -       100     0       64520 64523 i
- *  ec    RD: 10.1.1.5:20 imet fd12:dc1:1:2::5
-                                 fd12:dc1:1:2::5       -       100     0       64520 64523 i
- * >      RD: 64521:3 ip-prefix 10.10.1.0/24
-                                 -                     -       -       0       i
- * >Ec    RD: 64522:4 ip-prefix 10.10.1.0/24
-                                 fd12:dc1:1:2::4       -       100     0       64520 64522 i
- *  ec    RD: 64522:4 ip-prefix 10.10.1.0/24
-                                 fd12:dc1:1:2::4       -       100     0       64520 64522 i
- * >Ec    RD: 64523:5 ip-prefix 10.10.1.0/24
-                                 fd12:dc1:1:2::5       -       100     0       64520 64523 i
- *  ec    RD: 64523:5 ip-prefix 10.10.1.0/24
-                                 fd12:dc1:1:2::5       -       100     0       64520 64523 i
- * >      RD: 64521:3 ip-prefix 10.20.1.0/24
-                                 -                     -       -       0       i
- * >Ec    RD: 64522:4 ip-prefix 10.20.1.0/24
-                                 fd12:dc1:1:2::4       -       100     0       64520 64522 i
- *  ec    RD: 64522:4 ip-prefix 10.20.1.0/24
-                                 fd12:dc1:1:2::4       -       100     0       64520 64522 i
- * >Ec    RD: 64523:5 ip-prefix 10.20.1.0/24
-                                 fd12:dc1:1:2::5       -       100     0       64520 64523 i
- *  ec    RD: 64523:5 ip-prefix 10.20.1.0/24
-                                 fd12:dc1:1:2::5       -       100     0       64520 64523 i
-```
-```
-Leaf-2#show bgp evpn
-BGP routing table information for VRF default
-Router identifier 10.1.1.4, local AS number 64522
-Route status codes: * - valid, > - active, S - Stale, E - ECMP head, e - ECMP
-                    c - Contributing to ECMP, % - Pending BGP convergence
-Origin codes: i - IGP, e - EGP, ? - incomplete
-AS Path Attributes: Or-ID - Originator ID, C-LST - Cluster List, LL Nexthop - Link Local Nexthop
-
-          Network                Next Hop              Metric  LocPref Weight  Path
- * >Ec    RD: 10.1.1.3:10 mac-ip 0050.7966.6806
-                                 fd12:dc1:1:2::3       -       100     0       64520 64521 i
- *  ec    RD: 10.1.1.3:10 mac-ip 0050.7966.6806
-                                 fd12:dc1:1:2::3       -       100     0       64520 64521 i
- * >      RD: 10.1.1.4:10 mac-ip 0050.7966.6807
-                                 -                     -       -       0       i
- * >      RD: 10.1.1.4:20 mac-ip 0050.7966.6808
-                                 -                     -       -       0       i
- * >Ec    RD: 10.1.1.5:20 mac-ip 0050.7966.6809
-                                 fd12:dc1:1:2::5       -       100     0       64520 64523 i
- *  ec    RD: 10.1.1.5:20 mac-ip 0050.7966.6809
-                                 fd12:dc1:1:2::5       -       100     0       64520 64523 i
- * >Ec    RD: 10.1.1.3:10 imet fd12:dc1:1:2::3
-                                 fd12:dc1:1:2::3       -       100     0       64520 64521 i
- *  ec    RD: 10.1.1.3:10 imet fd12:dc1:1:2::3
-                                 fd12:dc1:1:2::3       -       100     0       64520 64521 i
- * >Ec    RD: 10.1.1.3:20 imet fd12:dc1:1:2::3
-                                 fd12:dc1:1:2::3       -       100     0       64520 64521 i
- *  ec    RD: 10.1.1.3:20 imet fd12:dc1:1:2::3
-                                 fd12:dc1:1:2::3       -       100     0       64520 64521 i
- * >      RD: 10.1.1.4:10 imet fd12:dc1:1:2::4
-                                 -                     -       -       0       i
- * >      RD: 10.1.1.4:20 imet fd12:dc1:1:2::4
-                                 -                     -       -       0       i
- * >Ec    RD: 10.1.1.5:10 imet fd12:dc1:1:2::5
-                                 fd12:dc1:1:2::5       -       100     0       64520 64523 i
- *  ec    RD: 10.1.1.5:10 imet fd12:dc1:1:2::5
-                                 fd12:dc1:1:2::5       -       100     0       64520 64523 i
- * >Ec    RD: 10.1.1.5:20 imet fd12:dc1:1:2::5
-                                 fd12:dc1:1:2::5       -       100     0       64520 64523 i
- *  ec    RD: 10.1.1.5:20 imet fd12:dc1:1:2::5
-                                 fd12:dc1:1:2::5       -       100     0       64520 64523 i
- * >Ec    RD: 64521:3 ip-prefix 10.10.1.0/24
-                                 fd12:dc1:1:2::3       -       100     0       64520 64521 i
- *  ec    RD: 64521:3 ip-prefix 10.10.1.0/24
-                                 fd12:dc1:1:2::3       -       100     0       64520 64521 i
- * >      RD: 64522:4 ip-prefix 10.10.1.0/24
-                                 -                     -       -       0       i
- * >Ec    RD: 64523:5 ip-prefix 10.10.1.0/24
-                                 fd12:dc1:1:2::5       -       100     0       64520 64523 i
- *  ec    RD: 64523:5 ip-prefix 10.10.1.0/24
-                                 fd12:dc1:1:2::5       -       100     0       64520 64523 i
- * >Ec    RD: 64521:3 ip-prefix 10.20.1.0/24
-                                 fd12:dc1:1:2::3       -       100     0       64520 64521 i
- *  ec    RD: 64521:3 ip-prefix 10.20.1.0/24
-                                 fd12:dc1:1:2::3       -       100     0       64520 64521 i
- * >      RD: 64522:4 ip-prefix 10.20.1.0/24
-                                 -                     -       -       0       i
- * >Ec    RD: 64523:5 ip-prefix 10.20.1.0/24
-                                 fd12:dc1:1:2::5       -       100     0       64520 64523 i
- *  ec    RD: 64523:5 ip-prefix 10.20.1.0/24
-                                 fd12:dc1:1:2::5       -       100     0       64520 64523 i
-```
-```
-Leaf-3#show bgp evpn
-BGP routing table information for VRF default
-Router identifier 10.1.1.5, local AS number 64523
-Route status codes: * - valid, > - active, S - Stale, E - ECMP head, e - ECMP
-                    c - Contributing to ECMP, % - Pending BGP convergence
-Origin codes: i - IGP, e - EGP, ? - incomplete
-AS Path Attributes: Or-ID - Originator ID, C-LST - Cluster List, LL Nexthop - Link Local Nexthop
-
-          Network                Next Hop              Metric  LocPref Weight  Path
- * >Ec    RD: 10.1.1.3:10 mac-ip 0050.7966.6806
-                                 fd12:dc1:1:2::3       -       100     0       64520 64521 i
- *  ec    RD: 10.1.1.3:10 mac-ip 0050.7966.6806
-                                 fd12:dc1:1:2::3       -       100     0       64520 64521 i
- * >Ec    RD: 10.1.1.4:10 mac-ip 0050.7966.6807
-                                 fd12:dc1:1:2::4       -       100     0       64520 64522 i
- *  ec    RD: 10.1.1.4:10 mac-ip 0050.7966.6807
-                                 fd12:dc1:1:2::4       -       100     0       64520 64522 i
- * >Ec    RD: 10.1.1.4:20 mac-ip 0050.7966.6808
-                                 fd12:dc1:1:2::4       -       100     0       64520 64522 i
- *  ec    RD: 10.1.1.4:20 mac-ip 0050.7966.6808
-                                 fd12:dc1:1:2::4       -       100     0       64520 64522 i
- * >      RD: 10.1.1.5:20 mac-ip 0050.7966.6809
-                                 -                     -       -       0       i
- * >Ec    RD: 10.1.1.3:10 imet fd12:dc1:1:2::3
-                                 fd12:dc1:1:2::3       -       100     0       64520 64521 i
- *  ec    RD: 10.1.1.3:10 imet fd12:dc1:1:2::3
-                                 fd12:dc1:1:2::3       -       100     0       64520 64521 i
- * >Ec    RD: 10.1.1.3:20 imet fd12:dc1:1:2::3
-                                 fd12:dc1:1:2::3       -       100     0       64520 64521 i
- *  ec    RD: 10.1.1.3:20 imet fd12:dc1:1:2::3
-                                 fd12:dc1:1:2::3       -       100     0       64520 64521 i
- * >Ec    RD: 10.1.1.4:10 imet fd12:dc1:1:2::4
-                                 fd12:dc1:1:2::4       -       100     0       64520 64522 i
- *  ec    RD: 10.1.1.4:10 imet fd12:dc1:1:2::4
-                                 fd12:dc1:1:2::4       -       100     0       64520 64522 i
- * >Ec    RD: 10.1.1.4:20 imet fd12:dc1:1:2::4
-                                 fd12:dc1:1:2::4       -       100     0       64520 64522 i
- *  ec    RD: 10.1.1.4:20 imet fd12:dc1:1:2::4
-                                 fd12:dc1:1:2::4       -       100     0       64520 64522 i
- * >      RD: 10.1.1.5:10 imet fd12:dc1:1:2::5
-                                 -                     -       -       0       i
- * >      RD: 10.1.1.5:20 imet fd12:dc1:1:2::5
-                                 -                     -       -       0       i
- * >Ec    RD: 64521:3 ip-prefix 10.10.1.0/24
-                                 fd12:dc1:1:2::3       -       100     0       64520 64521 i
- *  ec    RD: 64521:3 ip-prefix 10.10.1.0/24
-                                 fd12:dc1:1:2::3       -       100     0       64520 64521 i
- * >Ec    RD: 64522:4 ip-prefix 10.10.1.0/24
-                                 fd12:dc1:1:2::4       -       100     0       64520 64522 i
- *  ec    RD: 64522:4 ip-prefix 10.10.1.0/24
-                                 fd12:dc1:1:2::4       -       100     0       64520 64522 i
- * >      RD: 64523:5 ip-prefix 10.10.1.0/24
-                                 -                     -       -       0       i
- * >Ec    RD: 64521:3 ip-prefix 10.20.1.0/24
-                                 fd12:dc1:1:2::3       -       100     0       64520 64521 i
- *  ec    RD: 64521:3 ip-prefix 10.20.1.0/24
-                                 fd12:dc1:1:2::3       -       100     0       64520 64521 i
- * >Ec    RD: 64522:4 ip-prefix 10.20.1.0/24
-                                 fd12:dc1:1:2::4       -       100     0       64520 64522 i
- *  ec    RD: 64522:4 ip-prefix 10.20.1.0/24
-                                 fd12:dc1:1:2::4       -       100     0       64520 64522 i
- * >      RD: 64523:5 ip-prefix 10.20.1.0/24
-                                 -                     -       -       0       i
-```
-
-- Таблицы MAC-адрессов каждого Leaf:
-
-```
-Leaf-1#show mac-address-table
-          Mac Address Table
-------------------------------------------------------------------
-
-Vlan    Mac Address       Type        Ports      Moves   Last Move
-----    -----------       ----        -----      -----   ---------
-   1    0011.2233.4455    STATIC      Cpu
-  10    0011.2233.4455    STATIC      Cpu
-  10    0050.7966.6806    DYNAMIC     Et3        1       0:00:09 ago
-  10    0050.7966.6807    DYNAMIC     Vx1        1       0:00:09 ago
-  20    0011.2233.4455    STATIC      Cpu
-  20    0050.7966.6808    DYNAMIC     Vx1        1       0:00:09 ago
-  20    0050.7966.6809    DYNAMIC     Vx1        1       0:00:09 ago
-4094    0011.2233.4455    STATIC      Cpu
-4094    5000.0003.3766    DYNAMIC     Vx1        1       2:00:33 ago
-4094    5000.0015.f4e8    DYNAMIC     Vx1        1       2:00:01 ago
-Total Mac Addresses for this criterion: 10
-```
-```
-Leaf-2#show mac-address-table
-          Mac Address Table
-------------------------------------------------------------------
-
-Vlan    Mac Address       Type        Ports      Moves   Last Move
-----    -----------       ----        -----      -----   ---------
-   1    0011.2233.4455    STATIC      Cpu
-  10    0011.2233.4455    STATIC      Cpu
-  10    0050.7966.6806    DYNAMIC     Vx1        1       0:01:22 ago
-  10    0050.7966.6807    DYNAMIC     Et3        1       0:01:22 ago
-  20    0011.2233.4455    STATIC      Cpu
-  20    0050.7966.6808    DYNAMIC     Et4        1       0:01:22 ago
-  20    0050.7966.6809    DYNAMIC     Vx1        1       0:01:22 ago
-4094    0011.2233.4455    STATIC      Cpu
-4094    5000.0015.f4e8    DYNAMIC     Vx1        1       2:01:15 ago
-4094    5000.00d5.5dc0    DYNAMIC     Vx1        1       2:11:14 ago
-Total Mac Addresses for this criterion: 10
-
-          Multicast Mac Address Table
-------------------------------------------------------------------
-
-Vlan    Mac Address       Type        Ports
-----    -----------       ----        -----
-Total Mac Addresses for this criterion: 0
-```
-```
-Leaf-3#show mac-address-table
-          Mac Address Table
-------------------------------------------------------------------
-
-Vlan    Mac Address       Type        Ports      Moves   Last Move
-----    -----------       ----        -----      -----   ---------
-   1    0011.2233.4455    STATIC      Cpu
-  10    0011.2233.4455    STATIC      Cpu
-  10    0050.7966.6806    DYNAMIC     Vx1        1       0:02:15 ago
-  10    0050.7966.6807    DYNAMIC     Vx1        1       0:02:15 ago
-  20    0011.2233.4455    STATIC      Cpu
-  20    0050.7966.6808    DYNAMIC     Vx1        1       0:02:15 ago
-  20    0050.7966.6809    DYNAMIC     Et3        1       0:02:15 ago
-4094    0011.2233.4455    STATIC      Cpu
-4094    5000.0003.3766    DYNAMIC     Vx1        1       2:02:39 ago
-4094    5000.00d5.5dc0    DYNAMIC     Vx1        1       2:12:07 ago
-Total Mac Addresses for this criterion: 10
-
-          Multicast Mac Address Table
-------------------------------------------------------------------
-
-Vlan    Mac Address       Type        Ports
-----    -----------       ----        -----
-Total Mac Addresses for this criterion: 0
-```
-
-- ARP-записи IPv4 в VRF2026 на каждом Leaf-коммутаторе:
-```
-Leaf-1#show ip arp vrf VRF2026
-Address         Age (sec)  Hardware Addr   Interface
-10.20.1.5         0:50:47  0050.7966.6809  Vlan20, Vxlan1
-10.20.1.18        0:32:44  0050.7966.6808  Vlan20, Vxlan1
-```
-```
-Leaf-2#show ip arp vrf VRF2026
-Address         Age (sec)  Hardware Addr   Interface
-10.10.1.3         0:31:40  0050.7966.6806  Vlan10, Vxlan1
-10.20.1.5         0:31:40  0050.7966.6809  Vlan20, Vxlan1
-```
-```
-Leaf-3#show ip arp vrf VRF2026
-Address         Age (sec)  Hardware Addr   Interface
-10.10.1.3         0:48:51  0050.7966.6806  Vlan10, Vxlan1
-10.10.1.14        0:30:48  0050.7966.6807  Vlan10, Vxlan1
-```
-Как видим на каждом Leaf получены ARP-записи по хостам подключенным в другие Leaf и в другие VLAN.
-
-- Проверим работу Anycast-gateway:
-![alt-text](https://github.com/Gord-Gord/dc-network-design/blob/main/hometasks/dc-ht-6/leaves_are_pinging_virtual_gw1.png)
-![alt-text](https://github.com/Gord-Gord/dc-network-design/blob/main/hometasks/dc-ht-6/leaves_are_pinging_virtual_gw2.png)
-Хосты пингуют IP-адрес виртуалльного шлюза.
-
-- Проверяем работу Symmetric IRB:
-![alt-text](https://github.com/Gord-Gord/dc-network-design/blob/main/hometasks/dc-ht-6/IRB_leaves_are_pinging_leaves1.png)
-![alt-text](https://github.com/Gord-Gord/dc-network-design/blob/main/hometasks/dc-ht-6/leaves_are_pinging_leaves2.png)
-Хосты обмениваются трафиком с хостами в других коммутаторах и в других VLAN.
+![alt-текст](https://github.com/Gord-Gord/dc-network-design/blob/main/hometasks/dc-ht-7/images/hosts_are_pinging_wo_H1_Eth1.png)
 
 Выводы:
+1. Построена фабрика по топологии Clos.
+2. Настроен EBGP на уровнях Underlay и Overlay.
 1. Настроены VLAN и VNI, к которым подключены клиенты.
-2. Настроен Anycast gateway в каждом VLAN и хосты видят его.
-3. Настроена маршрутизация по технологии Symmetric IRB - мы получаем маршруты Type 2, хосты в разных VLAN обмениваются трафиком.
+2. Настроены клиенты (Host1 и Host2), которые связаны с Leaf аггреггированными линками.
+3. На Leaf1 и Leaf2 настроен MC-LAG. Оба коммутатора объединены в MC-LAG-пару.
+3. На Leaf3 и Leaf4 настроен Multihoming.
+5. Все клиенты успешно обмениваются трафиком, даже в случае потери одного из линков.
 
 #### Листинги
 
-[Spine-1.cfg](./Spine-1.cfg)  
-[Spine2-.cfg](./Spine-2.cfg)  
-[Leaf-1.cfg](./Leaf-1.cfg)  
-[Leaf-2.cfg](./Leaf-2.cfg)  
-[Leaf-3.cfg](./Leaf-3.cfg)
+[Spine1.cfg](./images/Spine1.cfg)  
+[Spine2.cfg](./images/Spine2.cfg)  
+[Leaf1.cfg](./images/Leaf1.cfg)  
+[Leaf2.cfg](./images/Leaf2.cfg)  
+[Leaf3.cfg](./images/Leaf3.cfg)
+[Leaf4.cfg](./images/Leaf4.cfg)
+[Host1.cfg](./images/Host1.cfg)
+[Host2.cfg](./images/Host2.cfg)
