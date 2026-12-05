@@ -658,7 +658,7 @@ AS Path Attributes: Or-ID - Originator ID, C-LST - Cluster List, LL Nexthop - Li
 
 ![alt-текст](https://github.com/Gord-Gord/dc-network-design/blob/main/hometasks/dc-ht-7/images/L3_H2_Link_down.png)
 
-![alt-текст](https://github.com/Gord-Gord/dc-network-design/blob/main/hometasks/dc-ht-7/images/hosts_are_pinging_hosts_wo_H2_Eth1.png)
+![alt-текст](https://github.com/Gord-Gord/dc-network-design/blob/main/hometasks/dc-ht-7/images/hosts_are_pinging_hosts_wo_H2_eth1.png)
 
 - Проверяем наличие связности при отказе линка между Host1 и Leaf1 (MLAG):
 
@@ -681,7 +681,8 @@ AS Path Attributes: Or-ID - Originator ID, C-LST - Cluster List, LL Nexthop - Li
 [Spine2.cfg](./configs/Spine2.cfg)  
 [Leaf1.cfg](./configs/Leaf1.cfg)  
 [Leaf2.cfg](./configs/Leaf2.cfg)  
-[Leaf3.cfg](./configs/Leaf3.cfg)
-[Leaf4.cfg](./configs/Leaf4.cfg)
-[Host1.cfg](./configs/Host1.cfg)
-[Host2.cfg](./configs/Host2.cfg)
+[Leaf3.cfg](./configs/Leaf3.cfg)  
+[Leaf4.cfg](./configs/Leaf4.cfg)  
+[Host1.cfg](./configs/Host1.cfg)  
+[Host2.cfg](./configs/Host2.cfg)  
+
